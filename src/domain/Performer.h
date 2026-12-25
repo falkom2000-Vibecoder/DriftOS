@@ -233,6 +233,8 @@ public:
 
     // ---- edits (true = the document changed) ----
     bool toggleMute(int scene, int track);
+    // Immediate pad gesture: remove its pending pattern-end action, keeping other tracks armed.
+    bool toggleMuteImmediate(int scene, int track);
     bool toggleSolo(int scene, int track);
     // MUTE / SOLO MEMORY (model/MuteLayers.h): the layer mute and solo edits write, the playing pattern's or the
     // tracks' own. Without the UTILITY setting: SCENE, the tracks' own (what this class always did).

@@ -623,6 +623,24 @@ bool Performer::toggleMute(int scene, int track)
     return true;
 }
 
+bool Performer::toggleMuteImmediate(int scene, int track)
+{
+    if (track < 0 || track >= base::kTracks)
+        return false;
+    const auto bit = static_cast<std::uint16_t>(1u << track);
+    if (((armMute_ | armUnmute_) & bit) != 0)
+    {
+        // The held MUTE gesture overrides only this track's queued action. Do not send an
+        // all-track cancellation or turn a stopped transport's other pending actions into edits.
+        if (bridge_ != nullptr && ! bridge_->post(engine::bridge::MuteArmMsg {
+                bit, 0, 0, latchMemory_ == model::mutes::Memory::Pattern}))
+            return false;
+        armMute_ = static_cast<std::uint16_t>(armMute_ & ~bit);
+        armUnmute_ = static_cast<std::uint16_t>(armUnmute_ & ~bit);
+    }
+    return toggleMute(scene, track);
+}
+
 bool Performer::toggleSolo(int scene, int track)
 {
     const auto& p = bus_.project();

@@ -189,7 +189,8 @@ void StatusRow::build(DrawList& dl, const UiContext& ctx) const
         using View = UiState::PadMuteView;
         const auto view = model_.padMute;
         const bool solo = view == View::Solo, armed = view == View::Armed; // warn: SOLO, MUTES ARMED
-        const std::string_view label = solo                  ? "SOLO"
+        const std::string_view label = view == View::Instant ? "INSTANT MUTE"
+                                       : solo                  ? "SOLO"
                                        : armed               ? "MUTES ARMED"
                                        : view == View::Latch ? "MUTE LATCH"
                                                              : "MUTE";

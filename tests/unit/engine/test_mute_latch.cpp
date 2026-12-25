@@ -193,3 +193,18 @@ TEST_CASE("mute latch: STOP cancels with an event, the pre-count keeps the arm, 
         CHECK(latchEvents(r).empty());
     }
 }
+
+TEST_CASE("custom Sync Mute: immediate override clears only its queued action", "[scene][latch][sync-mute]")
+{
+    Rig r;
+    r.clock.play();
+    r.runUntilPpq(1.0);
+    r.sw.setMuteArm((1u << 1) | (1u << 3) | (1u << 6), (1u << 1) | (1u << 6), 1u << 3);
+    r.sw.setMuteArm(1u << 1, 0, 0); // held MUTE overrides track 2 only
+    CHECK(r.sw.armedMute() == (1u << 6));
+    CHECK(r.sw.armedUnmute() == (1u << 3));
+    REQUIRE(runUntilLatch(r) == frameOf(4.0, 120.0));
+    CHECK(r.last.latchedMute == (1u << 6));
+    CHECK(r.last.latchedUnmute == (1u << 3));
+    CHECK_FALSE(r.sw.armedMute() | r.sw.armedUnmute());
+}

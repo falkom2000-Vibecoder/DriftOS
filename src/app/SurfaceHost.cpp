@@ -521,7 +521,7 @@ bool SurfaceHost::frame(double nowMs, const engine::UiFeed* feed)
     st.stripScratch = perf_.stripScratch();
     using View = gui::UiState::PadMuteView;
     st.padMuteView = router_.pads().latching()                        ? View::Latch // mute latch: MUTE + TRACK held
-                     : router_.pads().muteHeld()                      ? View::Solo
+                     : router_.pads().muteHeld()                      ? View::Instant
                      : perf_.muteArmed()                              ? View::Armed // waiting for the pattern end
                      : router_.pads().mode() == domain::PadMode::Mute ? View::Mute
                                                                       : View::None;

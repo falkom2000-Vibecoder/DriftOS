@@ -243,9 +243,9 @@ Try this with the beat running. Take the kick away for a bar, then bring it back
 
 ![Check MUTE and SOLO on each strip. The last two meters show the send return and master.](images/mixer.png)
 
-**One part.** In MUTE mode press a pad. **MUTE MODE** in TRACK MENU sets what that does, track by track. STOP SOUND silences everything the track plays. A plug-in's held notes, drones and own sequence go quiet too and are heard again when you unmute. STOP STEPS suppresses only the sequenced hits, useful when you still want to play the pad. A plug-in's own sequence stops with them and returns in time. Notes that are already ringing carry on.
+**One part (custom Sync Mute).** Tap MUTE so its key stays lit, then press a pad to schedule mute/unmute for the end of the current pattern. Press the same pad again to cancel the pending change. When stopped, the change is immediate. **MUTE MODE** in TRACK MENU sets what that does, track by track. STOP SOUND silences everything the track plays. A plug-in's held notes, drones and own sequence go quiet too and are heard again when you unmute. STOP STEPS suppresses only the sequenced hits, useful when you still want to play the pad. A plug-in's own sequence stops with them and returns in time. Notes that are already ringing carry on.
 
-**A short list.** Hold MUTE and press each pad you want to solo. Repeat to remove a solo. SHIFT + MUTE + pad mutes the others. Repeat to unmute all. Outside MUTE, SHIFT + pad pauses a track, subject to TRACK MODE.
+**Immediate mute.** Hold MUTE (its key blinks) and press a pad to mute or unmute immediately. The held gesture overrides any pending mute for that track; other pending tracks stay armed. Releasing MUTE restores the previous pad mode. Use the mixer for solo. SHIFT + MUTE + pad mutes the others. Repeat to unmute all. Outside MUTE, SHIFT + pad pauses a track, subject to TRACK MODE.
 
 **On MIXER.** Touch a track number to mute the track at once. The selected track stays selected, so you can keep playing it in SCALE or SLICE. SHIFT + tap a number to solo.
 
@@ -1631,7 +1631,8 @@ Hold the first button, then press the next. For **SHIFT + BACK**, the length of 
 | SHIFT + selector push on Sample HOME | BROWSE. |
 | SHIFT + lit SCALE / SLICE | Set Scale / SLICE screen. |
 | SHIFT + strip HOLD / MODE | Generate / Scratch. |
-| Hold MUTE + pad | Toggle solo. Add SHIFT to mute the others. |
+| Tap MUTE, then pad | Queue mute/unmute for pattern end; tap again to cancel. |
+| Hold MUTE + pad | Immediate mute/unmute. Add SHIFT to mute the others. |
 | SHIFT + tap a MIXER track number | Toggle solo. |
 | Hold STOP and press PLAY | Gate Play from step one. |
 | Hold SHIFT + BACK two seconds | Exit to boot menu where available. |

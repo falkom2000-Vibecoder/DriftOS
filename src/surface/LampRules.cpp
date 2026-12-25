@@ -133,7 +133,7 @@ void modeLamps(const ModeLamps& m, LampFrame& f) noexcept
 {
     for (int i = 0; i < 4; ++i)
         f[kModeKeys[i]] = lit(static_cast<int>(m.padMode) == i + 1, lampcolour::white);
-    if (m.muteHeldSinceMs >= 0) // MUTE held: solo, the key blinks fast
+    if (m.muteHeldSinceMs >= 0) // MUTE held: immediate mute, the key blinks fast
         f[Control::PadModeMute] = {LampMode::BlinkFast, lampcolour::white, m.muteHeldSinceMs};
     // REC and STOP keep a dim light while they are off, so they can be found in the dark.
     const LampState recBlink {LampMode::BlinkSlow, lampcolour::red, 0, 255, LampMode::Dim};
