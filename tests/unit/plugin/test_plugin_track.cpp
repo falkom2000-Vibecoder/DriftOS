@@ -395,3 +395,71 @@ TEST_CASE("plugin track: LINE IN and live notes reach an opted-in instrument tog
     CHECK(rig.block(inputs) == 0.0f);
     CHECK(fx.wrongThread == 0);
 }
+
+
+TEST_CASE("plugin track: MIDI output crosses tracks in the next block and releases on removal", "[plugin][engine]")
+{
+    using namespace engine;
+    struct RouterFixture final : sources::InstrumentSource
+    {
+        bool enabled = true, send = false;
+        int attacks = 0, releases = 0;
+        notes::NoteEvent last {};
+        std::array<notes::TrackMidiEvent, 1> pending {};
+        bool ready = false;
+        void push(const notes::NoteEvent& e) noexcept override
+        {
+            if (e.kind == notes::NoteKind::On) { ++attacks; last = e; }
+            if (e.kind == notes::NoteKind::Off) ++releases;
+        }
+        void allNotesOff(int) noexcept override {}
+        bool sounding() const noexcept override { return true; }
+        bool render(const BlockContext&, float*, float*) noexcept override
+        {
+            if (send) { ready = true; send = false; }
+            return false;
+        }
+        bool routesMidi() const noexcept override { return enabled; }
+        bool midiRouteEnabled() const noexcept override { return enabled; }
+        bool acceptsRoutedMidi() const noexcept override { return ! enabled; }
+        std::span<const notes::TrackMidiEvent> takeMidiOutput() noexcept override
+        {
+            const bool had = ready; ready = false;
+            return {pending.data(), had ? 1u : 0u};
+        }
+    };
+    RouterFixture sender, recipient;
+    recipient.enabled = false;
+    EngineRig rig;
+    for (int t : {0, 1})
+        rig.e->router().setTrackParam(0, t, notes::TrackField::Type, static_cast<float>(model::TrackType::Plugin));
+    REQUIRE(rig.bridge->installRaw(bridge::InstallKind::Instrument, 0, 0,
+                                  static_cast<const sources::InstrumentSource*>(&sender), nullptr));
+    REQUIRE(rig.bridge->installRaw(bridge::InstallKind::Instrument, 0, 1,
+                                  static_cast<const sources::InstrumentSource*>(&recipient), nullptr));
+    rig.block();
+    sender.pending[0] = {1, 13, 0x90, 62, 100};
+    sender.send = true;
+    rig.block();
+    CHECK(recipient.attacks == 0);
+    rig.block();
+    REQUIRE(recipient.attacks == 1);
+    CHECK(recipient.last.semitones == 2);
+    CHECK(recipient.last.frame == 13);
+    CHECK(recipient.last.noteId > 0);
+    rig.block();
+    CHECK(recipient.attacks == 1);
+    sender.pending[0] = {1, 7, 0x80, 62, 0};
+    sender.send = true;
+    rig.block();
+    rig.block();
+    CHECK(recipient.releases == 1);
+    sender.pending[0] = {1, 12, 0x90, 64, 90};
+    sender.send = true;
+    rig.block();
+    rig.block();
+    REQUIRE(recipient.attacks == 2);
+    REQUIRE(rig.bridge->installRaw(bridge::InstallKind::Instrument, 0, 0, nullptr, nullptr));
+    rig.block();
+    CHECK(recipient.releases == 2);
+}

@@ -1083,7 +1083,7 @@ void Engine::routePluginMidi() noexcept
             if (m.track >= static_cast<unsigned>(kTracks) || m.track == t)
                 continue;
             const auto type = m.status & 0xf0;
-            const auto ch = static_cast<std::uint8_t>(m.status & 0x0f);
+            const auto ch = static_cast<std::uint8_t>(m.status % base::kMidiChannels);
             const bool on = type == 0x90 && m.velocity != 0;
             // Each sender owns its notes. Panic releases only its own notes, not an unrelated pad's.
             for (auto& h : lane.held)
