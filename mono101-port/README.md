@@ -1,0 +1,7 @@
+# Mono-101 SP-16 v0.1 (experimental)
+Port of sd88me's Mono-101 (revision 9dfd328a97b138058fe3bdfb5996c2ab2abca6cf, plugin.json 0.5.2) with the Lemus SH-101 circuit engine. AGPL-3.0-only. Corresponding source in Source/ and https://github.com/falkom2000-Vibecoder/DriftOS/tree/mono101-sp16-v0.1/mono101-port .
+This adapts the original engine, presets and parameter mappings, replaces the MPC GUI/preset keyboard with DriftOS's generic parameter pages and project state, and uses bounded storage to avoid dynamic C++ runtime linkage and audio-thread allocation.
+Quality: **SP-16 Lite** (default) / Auto = oscillator and filter at 1x host rate, reduced accuracy and more aliasing than the original. ECO = original 4x oscillator/2x filter; HQ = original 4x throughout. The original CPU requirements are high even on newer MPCs. No hardware real-time claim; try a single instance in an empty project on DriftOS. If Lite glitches, remove the plugin.
+Patch selects Init and 55 factory presets. MIDI note priority, glide, pitch bend, sustain, circuit bent, LFO sync retained. No separate MPC user preset naming keyboard.
+Install: switch off the SP-16, copy Plugins/Mono101.clap to Plugins on the USB stick, restart, select a PLUGIN track. No firmware modifications.
+Native and ARM build: see build-arm.sh and smoke.cpp. 44.1/48 kHz. Upstream: https://github.com/sd88me/mpc-vst-mono101 ; Lemus: https://github.com/lemus-dev/lemus .

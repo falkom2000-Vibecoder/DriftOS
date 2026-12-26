@@ -1,0 +1,174 @@
+// The synth board: the oscillator section into the filter section, oversampled.
+#include "voice.h"
+
+#include <cmath>
+#include "../fixed.h"
+#include <cstdlib>
+#include <new>
+
+namespace sh101 {
+
+struct Voice::Impl {
+	Controls c;
+	Calibration cal;
+	OscSection osc;
+	FilterSection filter;
+	JackBoard jack;
+	Decimator dec;
+	bool ecoWanted = false, eco = false; // 1x1
+	Decimator::HalfBand mixDec;          // 1x1: ECO's source mixer, full rate to the filter's
+	double hostRate = 44100;
+	double env = 0;
+	Fixed<float,8> work;
+ bool low=false;
+	Probe probe;
+};
+
+Voice::Voice() : m(nullptr) { if(void* p=std::calloc(1,sizeof(Impl)))m=new(p) Impl{}; }
+bool Voice::ready() const {return m&&m->osc.ready()&&m->filter.ready();}
+Voice::~Voice() {if(m){m->~Impl();std::free(m);}}
+
+void Voice::prepare(double hostRate)
+{
+	m->hostRate = hostRate;
+	// 4x below 50 kHz host rates, 2x up to 100 kHz, then none: the internal rate stays at
+	// 176-192 kHz.
+	const int stages = m->low ? 0 : hostRate < 50e3 ? 2 : hostRate < 100e3 ? 1 : 0;
+	m->eco = m->ecoWanted && stages > 0;
+	m->dec.setStages(m->eco ? stages - 1 : stages);
+	m->work.assign(size_t(m->dec.factor()), 0.0f);
+	const double oscRate = hostRate * (1 << stages), filterRate = m->eco ? oscRate / 2 : oscRate;
+	m->osc.prepare(oscRate);
+	m->filter.prepare(filterRate);
+	m->filter.setNoiseScale(m->eco ? std::sqrt(0.5) : 1.0);
+	m->jack.setLoad(m->cal.filter.loadOhms);
+	m->jack.prepare(filterRate);
+	m->mixDec.design(12, 0.0, 100.0); // the main decimator's first stage
+	reset();
+}
+
+void Voice::reset()
+{
+	m->osc.reset();
+	m->filter.reset();
+	m->dec.reset();
+	m->mixDec.reset();
+	m->env = 0;
+}
+
+void Voice::setControls(const Controls &c)
+{
+	m->c = c;
+	m->osc.setControls(c);
+	m->filter.setControls(c);
+}
+
+const Controls &Voice::controls() const { return m->c; }
+
+void Voice::setCalibration(const Calibration &c)
+{
+	m->cal = c;
+	m->osc.setCalibration(c.osc);
+	m->filter.setCalibration(c.filter);
+	m->jack.setLoad(c.filter.loadOhms);
+}
+
+const Calibration &Voice::calibration() const { return m->cal; }
+
+void Voice::setPerformance(const Performance &p)
+{
+	m->osc.setPerformance(p);
+	m->filter.setPerformance(p);
+}
+
+void Voice::setLines(const CpuLines &lines)
+{
+	m->osc.setLines(lines);
+	m->filter.setLines(lines);
+	m->probe.gate = lines.gate;
+}
+
+void Voice::setLow(bool low){m->low=low;}
+void Voice::setEco(bool eco) { m->ecoWanted = eco; }
+bool Voice::eco() const { return m->eco; }
+
+namespace {
+// The source mixer as one Thevenin source (FilterSection::tick's sum).
+inline void mixSum(const OscFrame &o, double &v, double &r)
+{
+	double g = 0, gv = 0;
+	for (const auto &src : o.mix) {
+		if (src.ohms <= 0 || src.ohms >= 1e12) // 1x1: not connected
+			continue;
+		g += 1 / src.ohms;
+		gv += src.volts / src.ohms;
+	}
+	v = g > 0 ? gv / g : 0;
+	r = g > 0 ? 1 / g : 1e12;
+}
+} // namespace
+
+void Voice::render(float *out, int n, const ModFrame *mod)
+{
+	const int f = m->dec.factor();
+	if (m->eco) {
+		for (int i = 0; i < n; ++i) {
+			for (int k = 0; k < f; ++k) {
+				// One ENV step per filter step; the oscillator's two steps see the same ENV.
+				const double env = m->filter.tickEnv(mod[i]);
+				double va, vb, ra, rb;
+				mixSum(m->osc.tick(mod[i], env), va, ra);
+				const OscFrame o = m->osc.tick(mod[i], env);
+				mixSum(o, vb, rb);
+				const double v = m->mixDec.process(va, vb);
+				if (m->jack.poweringDown())
+					m->filter.setSupply(m->jack.railVolts());
+				m->work[size_t(k)] = float(m->jack.tick(m->filter.tick(o, v, rb)) * kOutputScale);
+			}
+			out[i] = f > 1 ? m->dec.process(m->work.data()) : m->work[0];
+		}
+		updateProbe();
+		return;
+	}
+	for (int i = 0; i < n; ++i) {
+		for (int k = 0; k < f; ++k) {
+			const double env = m->filter.tickEnv(mod[i]);
+			const OscFrame o = m->osc.tick(mod[i], env);
+			if (m->jack.poweringDown())
+				m->filter.setSupply(m->jack.railVolts());
+			m->work[size_t(k)] = float(m->jack.tick(m->filter.tick(o)) * kOutputScale);
+		}
+		out[i] = f > 1 ? m->dec.process(m->work.data()) : m->work[0];
+	}
+	updateProbe();
+}
+
+void Voice::updateProbe()
+{
+	m->probe.cvVolts = m->osc.pitchVolts();
+	m->probe.vcoHz = m->osc.vcoHz();
+	m->probe.vcfHz = m->filter.vcfHz();
+	m->probe.iAbc = m->filter.iAbc();
+	m->probe.env = m->filter.env();
+	m->probe.vca = m->filter.vca();
+	m->probe.solver = m->filter.solverStats();
+	m->probe.solver += m->jack.stats();
+}
+
+void Voice::powerOn() { m->jack.powerOn(); }
+void Voice::settlePower() { m->jack.settle(); }
+void Voice::powerOff() { m->jack.powerOff(); }
+bool Voice::poweringDown() const { return m->jack.poweringDown(); }
+bool Voice::powering() const { return m->jack.powering(); }
+bool Voice::muting() const { return m->jack.muting(); }
+
+double Voice::internalRate() const { return m->hostRate * m->dec.factor(); }
+double Voice::latencySamples() const
+{
+	// ECO: the mixer's half-band at the oscillator's rate adds its delay.
+	const double mix = m->eco ? (2.0 * 12 - 1) / 2.0 / (2 * m->dec.factor()) : 0.0;
+	return m->dec.latency() + mix;
+}
+Voice::Probe Voice::probe() const { return m->probe; }
+
+} // namespace sh101
