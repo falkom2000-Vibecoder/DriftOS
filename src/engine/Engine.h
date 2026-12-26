@@ -551,6 +551,21 @@ private:
     void stepModulation() noexcept;
     void stepStripBends() noexcept; // the strip's PITCH as Bend events on the PLUGIN target tracks
     void stepTracks() noexcept;
+    void routePluginMidi() noexcept;
+    struct RoutedHeld
+    {
+        sources::InstrumentSource* target = nullptr;
+        std::int32_t id = 0;
+        std::uint8_t track = 0, channel = 0, key = 0;
+    };
+    struct RoutedLane
+    {
+        sources::InstrumentSource* source = nullptr;
+        int scene = -1;
+        std::array<RoutedHeld, 128> held {};
+    };
+    std::array<RoutedLane, kTracks> routedLanes_ {};
+    std::uint32_t routedSeq_ = 0;
     void stepSend() noexcept;
     void stepMaster() noexcept;
     void stepOutputs() noexcept;
@@ -694,3 +709,4 @@ private:
     int outPos_ = kBlockFrames; // frames of outBlock_ already handed out (kBlockFrames = none left)
 };
 } // namespace engine
+

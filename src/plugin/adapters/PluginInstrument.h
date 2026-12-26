@@ -62,6 +62,13 @@ public:
     bool render(const engine::BlockContext& ctx, float* l, float* r) noexcept override;
     bool renderWithInput(const engine::BlockContext& ctx, engine::sources::LineInput input, float* l,
                          float* r) noexcept override;
+    bool routesMidi() const noexcept override { return instance_->routesMidi(); }
+    bool midiRouteEnabled() const noexcept override { return routesMidi() && ! bypassed(); }
+    bool acceptsRoutedMidi() const noexcept override { return ! routesMidi() && ! bypassed(); }
+    std::span<const engine::notes::TrackMidiEvent> takeMidiOutput() noexcept override
+    {
+        return instance_->takeMidiOutput();
+    }
     bool sounding() const noexcept override { return instance_->sounding(); }
     const void* library() const noexcept override { return instance_->library(); }
     bool takesTranspose() const noexcept override { return instance_->takesTranspose(); }
@@ -82,3 +89,4 @@ private:
     alignas(16) std::array<float, engine::kBlockFrames> unheardL_ = {}, unheardR_ = {};
 };
 } // namespace plugin::adapters
+

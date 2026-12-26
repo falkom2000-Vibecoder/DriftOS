@@ -405,6 +405,13 @@ public:
     {
         return events_.dropped() + out_.dropped() + droppedNotes_ + droppedFromAudio_;
     }
+    bool routesMidi() const noexcept { return routesMidi_; }
+    std::span<const engine::notes::TrackMidiEvent> takeMidiOutput() noexcept
+    {
+        const auto n = routedCount_;
+        routedCount_ = 0;
+        return {routed_.data(), n};
+    }
     std::uint64_t droppedOutputEvents() const noexcept { return out_.dropped() + droppedFromAudio_; }
 
 private:
@@ -676,6 +683,9 @@ private:
     // Audio side (written by the audio thread only).
     InputEvents events_;
     OutputEvents out_;
+    bool routesMidi_ = false;
+    std::array<engine::notes::TrackMidiEvent, OutputEvents::kCapacity> routed_ {};
+    std::uint32_t routedCount_ = 0;
     std::array<std::int32_t, 64> heldIds_ {};
     int held_ = 0, heldMore_ = 0; // ids in heldIds_, and the notes held beyond them
     static constexpr std::uint32_t kOwed = 32, kMidiChannels = 16;
@@ -704,3 +714,4 @@ private:
     base::rt::TimingHistogram processTiming_; // written by the thread that runs process()
 };
 } // namespace plugin::clap
+

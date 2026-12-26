@@ -1,0 +1,5 @@
+# Experimental plug-in MIDI routing (SyncMute branch)
+A track instrument may opt in using the CLAP descriptor feature "sixteen-track-midi-routing-v1". It must expose 16 MIDI-dialect output note ports; their zero-based port indices correspond to fixed destination track numbers (1–16). The SP-16 CLAP loader requires a stereo or mono audio output even for MIDI-only plug-ins; a silent stereo output is valid.
+The engine accepts MIDI 1.0 note-on/off and CC 120/123 on these ports. Output is delivered in the next 64-frame block, with the original frame offset. Target tracks must be loaded PLUGIN instruments, not another router; there is no feedback or external MIDI in this first version. Generated pitches are absolute rather than applying the destination track's chord settings a second time.
+The engine tracks notes by sender, destination, channel and key, and releases owned notes on stop, source bypass/mute/removal, scene change or destination replacement. The MIDI-effect plug-in should output note-offs on its old port when changing target. No heap allocation or inter-worker calls in the route.
+Experimental: hardware behavior is not yet verified.

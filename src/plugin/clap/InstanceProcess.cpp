@@ -820,6 +820,8 @@ int Instance::tailFrames() const noexcept
 bool Instance::process(const engine::BlockContext& ctx, const float* inL, const float* inR, float* outL,
                        float* outR) noexcept
 {
+    if (ctx.offset == 0)
+        routedCount_ = 0;
     const auto frames = static_cast<std::uint32_t>(std::clamp(ctx.frames, 0, static_cast<int>(maxFrames_)));
     ScopedAudioCall callGuard(inAudioCall_);
     const std::uint8_t state = audio_.load(std::memory_order_seq_cst);
@@ -996,6 +998,13 @@ bool Instance::process(const engine::BlockContext& ctx, const float* inL, const 
         voices_ -= static_cast<int>(ended);
         noteEnded_ = true;
     }
+    if (routesMidi_ && st != CLAP_PROCESS_ERROR && ! detach)
+        for (std::uint32_t k = 0; k < out_.midiCount() && routedCount_ < routed_.size(); ++k)
+        {
+            auto m = out_.midi(k);
+            m.frame = static_cast<std::uint8_t>(std::clamp<int>(m.frame + ctx.offset, 0, engine::kBlockFrames - 1));
+            routed_[routedCount_++] = m;
+        }
     out_.clear();
 
     bool wrote = false;
@@ -1031,3 +1040,4 @@ bool Instance::process(const engine::BlockContext& ctx, const float* inL, const 
     return wrote;
 }
 } // namespace plugin::clap
+

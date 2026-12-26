@@ -13,6 +13,7 @@
 #pragma once
 
 #include "base/PluginClips.h"
+#include <span>
 
 #include "engine/BlockContext.h"
 #include "engine/notes/NoteEvent.h"
@@ -53,5 +54,11 @@ public:
     // instrument with a null key is counted as one binary.
     virtual void syncClips(const base::ClipBlock&, int) noexcept {}
     virtual const void* library() const noexcept { return nullptr; }
+    // Read after the render workers have joined, before any track renders again.
+    virtual bool routesMidi() const noexcept { return false; }
+    virtual bool midiRouteEnabled() const noexcept { return false; }
+    virtual bool acceptsRoutedMidi() const noexcept { return true; }
+    virtual std::span<const notes::TrackMidiEvent> takeMidiOutput() noexcept { return {}; }
 };
 } // namespace engine::sources
+

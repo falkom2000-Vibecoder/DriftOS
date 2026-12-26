@@ -4,7 +4,7 @@
 //   InputEvents    clap_input_events of one process()/flush() call; push keeps the list sorted by time (stable),
 //                  as CLAP requires. Full = the event is dropped and counted.
 //   OutputEvents   clap_output_events: keeps parameter values / gestures (the value cache, plan §10.2 "plugin output
-//                  events update the value cache") and note ends; everything else is accepted and ignored.
+//                  events update the value cache") and note ends; also fixed-size MIDI note output for opt-in track routing.
 //   NoteDialect    CLAP (note events with note ids, expressions) or MIDI (1.0 channel messages), from note-ports.
 //   pushNote()     one engine NoteEvent in the chosen dialect at its frame.
 //
@@ -90,7 +90,10 @@ public:
     {
         params_ = 0;
         noteEnds_ = 0;
+        midiCount_ = 0;
     }
+    std::uint32_t midiCount() const noexcept { return midiCount_; }
+    const engine::notes::TrackMidiEvent& midi(std::uint32_t i) const noexcept { return midi_[i]; }
     std::uint32_t paramCount() const noexcept { return params_; }
     const Param& param(std::uint32_t i) const noexcept { return param_[i]; }
     std::uint32_t noteEnds() const noexcept { return noteEnds_; }
@@ -102,7 +105,8 @@ private:
 
     std::array<Param, kCapacity> param_ {};
     std::array<clap_event_note_t, kCapacity> noteEnd_ {};
-    std::uint32_t params_ = 0, noteEnds_ = 0;
+    std::array<engine::notes::TrackMidiEvent, kCapacity> midi_ {};
+    std::uint32_t params_ = 0, noteEnds_ = 0, midiCount_ = 0;
     std::uint64_t dropped_ = 0;
     clap_output_events_t iface_ {};
 };
@@ -118,3 +122,4 @@ private:
 bool pushNote(InputEvents& out, NoteDialect dialect, std::int16_t port, const engine::notes::NoteEvent& e,
               std::uint32_t frames) noexcept;
 } // namespace plugin::clap
+

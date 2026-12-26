@@ -3,6 +3,7 @@
 #include "plugin/clap/Instance.h"
 
 #include "base/Log.h"
+#include "base/Limits.h"
 #include "base/os/Time.h"
 #include "base/rt/RealtimeContract.h"
 #include "plugin/clap/DsoRegistry.h"
@@ -122,6 +123,10 @@ base::Result<std::unique_ptr<Instance>> Instance::create(DsoRegistry& registry, 
     if (role == Role::Effect && ! info.effect)
         return base::Result<std::unique_ptr<Instance>>::failure("Not an audio effect", info.id);
     inst->queryNotePorts();
+    // Explicit, versioned opt-in: output port index 0..15 names a destination track.
+    inst->routesMidi_ = role == Role::Instrument && inst->notePortsExt_ != nullptr &&
+        hasFeature(*desc, "sixteen-track-midi-routing-v1") &&
+        inst->notePortsExt_->count(inst->plugin_, false) == base::kTracks;
     if (auto ports = inst->queryPorts(); ! ports)
         return ports.error();
     if (role == Role::Instrument && inst->dialect_ == NoteDialect::None && info.instrument && inst->notePortsExt_ != nullptr)
@@ -1395,3 +1400,4 @@ bool Instance::setOfflineRender(bool offline)
     return set;
 }
 } // namespace plugin::clap
+

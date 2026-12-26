@@ -1024,6 +1024,102 @@ void Engine::stepEvents() noexcept
     midi_.processOut(ctx_, sampleScaleHits);       // 8
     sources_.setStepsMuted(mixer_.stepsMutedMask());
     sources_.finishHandovers();                    // (UNFREEZE at a top: before the tracks render on their threads)
+    routePluginMidi(); // last block's outputs; all render workers are joined
+}
+
+void Engine::routePluginMidi() noexcept
+{
+    using notes::NoteEvent;
+    using notes::NoteKind;
+    const int scene = router_.scene();
+    const auto current = [this](int t) noexcept -> sources::InstrumentSource*
+    {
+        return sources_.type(t) == notes::TrackType::Plugin ? sources_.instrument(t) : nullptr;
+    };
+    const auto release = [this, &current](RoutedHeld& h, std::uint8_t frame) noexcept
+    {
+        if (h.target == nullptr)
+            return;
+        // Never dereference a retired pointer: the current destination must still be the same object.
+        if (current(h.track) == h.target)
+        {
+            NoteEvent off {};
+            off.track = h.track;
+            off.frame = frame;
+            off.kind = NoteKind::Off;
+            off.source = notes::NoteSource::Midi;
+            off.key = h.key;
+            off.semitones = static_cast<std::int8_t>(int(h.key) - 60);
+            off.channel = h.channel;
+            off.noteId = h.id;
+            sources_.pushGenerated(off);
+        }
+        h = {};
+    };
+    for (int t = 0; t < kTracks; ++t)
+    {
+        auto& lane = routedLanes_[static_cast<std::size_t>(t)];
+        auto* src = current(t);
+        const bool route = src != nullptr && src->routesMidi();
+        const bool enabled = route && src->midiRouteEnabled() && (mixer_.audibleMask() & (1u << t)) != 0 &&
+                             ! mixer_.stepsMuted(t);
+        if (! route && lane.source == nullptr)
+            continue;
+        const bool same = src == lane.source && scene == lane.scene;
+        const bool stop = ctx_.stoppedThisBlock || ctx_.hardStopThisBlock;
+        for (auto& h : lane.held)
+            if (h.target != nullptr && (! same || ! enabled || stop || current(h.track) != h.target ||
+                                        ! h.target->acceptsRoutedMidi() || mixer_.stepsMuted(h.track)))
+                release(h, 0);
+        lane.source = route ? src : nullptr;
+        lane.scene = scene;
+        if (! route)
+            continue;
+        const auto events = src->takeMidiOutput();
+        if (! same || ! enabled || stop)
+            continue;
+        for (const auto& m : events)
+        {
+            if (m.track >= static_cast<unsigned>(kTracks) || m.track == t)
+                continue;
+            const auto type = m.status & 0xf0;
+            const auto ch = static_cast<std::uint8_t>(m.status & 0x0f);
+            const bool on = type == 0x90 && m.velocity != 0;
+            // Each sender owns its notes. Panic releases only its own notes, not an unrelated pad's.
+            for (auto& h : lane.held)
+                if (h.target != nullptr && h.track == m.track && h.channel == ch &&
+                    (type == 0xb0 || h.key == m.key))
+                    release(h, m.frame);
+            if (! on)
+                continue;
+            auto* dst = current(m.track);
+            if (dst == nullptr || ! dst->acceptsRoutedMidi() || mixer_.stepsMuted(m.track))
+                continue; // no feedback loops; v1 targets synth tracks only
+            auto* slot = static_cast<RoutedHeld*>(nullptr);
+            for (auto& h : lane.held)
+                if (h.target == nullptr)
+                {
+                    slot = &h;
+                    break;
+                }
+            if (slot == nullptr)
+                continue;
+            const auto id = static_cast<std::int32_t>(0x50000000u | (++routedSeq_ & 0x0fffffffu));
+            *slot = {dst, id, m.track, ch, m.key};
+            NoteEvent e {};
+            e.track = m.track;
+            e.frame = m.frame;
+            e.kind = NoteKind::On;
+            e.source = notes::NoteSource::Midi;
+            e.key = m.key;
+            e.semitones = static_cast<std::int8_t>(int(m.key) - 60);
+            e.channel = ch;
+            e.noteId = id;
+            e.velocity = m.velocity;
+            e.gate = true;
+            sources_.pushGenerated(e);
+        }
+    }
 }
 
 void Engine::stepDrain() noexcept
@@ -1622,3 +1718,4 @@ void Engine::stepTaps() noexcept
                       mixer_.stripOutputMask());
 }
 } // namespace engine
+

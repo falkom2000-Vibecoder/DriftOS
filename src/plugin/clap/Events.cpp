@@ -1,4 +1,5 @@
 #include "plugin/clap/Events.h"
+#include "base/Limits.h"
 
 #include <algorithm>
 #include <cmath>
@@ -198,6 +199,27 @@ bool OutputEvents::tryPush(const clap_output_events_t* list, const clap_event_he
             self.param_[self.params_++] = p;
             return true;
         }
+        case CLAP_EVENT_MIDI:
+        {
+            clap_event_midi_t m {};
+            if (e->size < sizeof m)
+                return false;
+            std::memcpy(&m, e, sizeof m);
+            if (m.port_index >= static_cast<std::uint16_t>(base::kTracks) || m.data[1] > 127 || m.data[2] > 127)
+                return true;
+            const auto type = m.data[0] & 0xf0;
+            if (type != 0x80 && type != 0x90 && !(type == 0xb0 && (m.data[1] == 120 || m.data[1] == 123)))
+                return true;
+            if (self.midiCount_ == kCapacity)
+            {
+                ++self.dropped_;
+                return false;
+            }
+            self.midi_[self.midiCount_++] = {static_cast<std::uint8_t>(m.port_index),
+                                           static_cast<std::uint8_t>(std::min(e->time, static_cast<std::uint32_t>(base::kBlockFrames - 1))),
+                                           m.data[0], m.data[1], m.data[2]};
+            return true;
+        }
         case CLAP_EVENT_NOTE_END:
             if (e->size < sizeof(clap_event_note_t))
                 return false;
@@ -298,3 +320,4 @@ bool pushNote(InputEvents& out, NoteDialect dialect, std::int16_t port, const en
     return false;
 }
 } // namespace plugin::clap
+

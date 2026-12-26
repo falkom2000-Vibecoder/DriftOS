@@ -100,6 +100,12 @@ struct NoteEvent
     bool ownTranspose = false;      // the track's plug-in adds TRANSPOSE itself, live notes included: none is in here
 };
 
+// Opt-in CLAP track routing: MIDI note messages from the preceding render block.
+struct TrackMidiEvent
+{
+    std::uint8_t track = 0, frame = 0, status = 0, key = 0, velocity = 0;
+};
+
 // A consumer of one track's routed notes (plan §5.3): SampleInstrument, the MIDI-out and AS-1 sinks, a plugin.
 // Called on the audio thread in frame order, after the router's rules; never allocates.
 class NoteSink
@@ -110,3 +116,4 @@ public:
     virtual void allNotesOff(int frame) noexcept = 0; // every note of the track off (gate release)
 };
 } // namespace engine::notes
+
