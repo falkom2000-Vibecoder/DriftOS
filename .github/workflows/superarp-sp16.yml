@@ -1,0 +1,45 @@
+name: SuperArp SP-16 ARM build
+on:
+  push:
+    branches: [superarp-sp16-v0.1]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy vendored CLAP headers
+        run: mkdir -p superarp-port/include && cp -r third_party/clap/include/clap superarp-port/include/
+      - name: Install ARM cross tools
+        run: sudo apt-get update && sudo apt-get install -y g++-arm-linux-gnueabi qemu-user
+      - name: Fetch old armel runtime from Debian archive
+        run: |
+          set -eux
+          url=https://archive.debian.org/debian
+          curl --retry 3 -fLsS "$url/dists/wheezy/main/binary-armel/Packages.gz" -o /tmp/wheezy-packages.gz
+          path=$(gzip -dc /tmp/wheezy-packages.gz | awk 'BEGIN{RS="";FS="\n"} /^Package: libc6\n/{for(i=1;i<=NF;i++)if($i~/^Filename: /){sub(/^Filename: /,"",$i);print $i}}')
+          test -n "$path"
+          curl --retry 3 -fLsS "$url/$path" -o /tmp/old-libc.deb
+          dpkg-deb -x /tmp/old-libc.deb /tmp/wheezy-armel
+      - name: Build and verify ABI
+        run: OLD_SYSROOT=/tmp/wheezy-armel bash superarp-port/build-arm.sh
+      - name: Run ARM smoke test
+        working-directory: superarp-port
+        run: |
+          arm-linux-gnueabi-g++ -std=c++17 -march=armv7-a -mfpu=neon -mfloat-abi=softfp -Iinclude smoke.cpp -ldl -o smoke-arm
+          qemu-arm -L /usr/arm-linux-gnueabi ./smoke-arm ./SuperArp.clap
+      - name: Create SP-16 package
+        run: |
+          mkdir -p package/Plugins
+          cp superarp-port/SuperArp.clap package/Plugins/
+          cp superarp-port/{README.md,LICENSE,LICENSE-CLAP} package/
+          mkdir -p package/Source
+          cp -r superarp-port/{src,mpc,params.inc,params.json,include,build-arm.sh,check-plugin.sh,exports.map,SuperArp_clap.cpp,smoke.cpp,LICENSE,LICENSE-CLAP,README.md} package/Source/
+          cd package
+          zip -r ../SuperArp_SP16_v0.1.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SuperArp_SP16_v0.1
+          path: SuperArp_SP16_v0.1.zip
